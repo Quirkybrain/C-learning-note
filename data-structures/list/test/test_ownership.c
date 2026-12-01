@@ -47,7 +47,7 @@ int main(void) {
         assert(got.code == LIST_OK && strcmp(got.elem->text, "hello") == 0);
         fail_copy = 1;
         assert(List_Item_push_front(&list, &item) == LIST_ELEM_COPY_FAILED);
-        assert(list.impl->size == 1 && drops == 0);
+        assert(List_Item_get(&list, 1).code == LIST_INDEX_OUT_OF_RANGE && drops == 0);
         fail_copy = 0;
         assert(List_Item_push_front(&list, &item) == LIST_OK);
         assert(List_Item_remove(&list, 0) == LIST_OK && drops == 1);

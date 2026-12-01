@@ -1,13 +1,12 @@
 /**
  * @file list.c
  * @author quirkybrain
- * @brief 通用链表的创建入口
+ * @brief 通用链表的创建入口和操作分发
  * @version 0.1
  * @date 2026-10-21
  */
 
-#include "list.h"
-#include "slist.h"
+#include "list_internal.h"
 
 ListCreateResult create_list(
         ListKind kind,
@@ -49,4 +48,77 @@ ListCreateResult create_list(
         default:
                 return (ListCreateResult){LIST_INVALID_TYPE, NULL};
         }
+}
+
+ListElemResult list_pop_front (List* self) {
+        if (!self) {
+                return (ListElemResult){
+                        .code = LIST_NULL_LIST,
+                        .elem = NULL
+                };                  
+        }
+
+        return self->vtbl->pop_front(self);
+}
+
+ListElemResult list_pop_back (List* self) {
+        if (!self) {
+                return (ListElemResult){
+                        .code = LIST_NULL_LIST,
+                        .elem = NULL
+                };
+        }
+
+        return self->vtbl->pop_back(self);
+}
+
+ListErrorCode list_destroy (List* self) {
+        if (!self) {
+                return LIST_NULL_LIST;
+        }
+
+        return self->vtbl->destroy(self);
+}
+
+ListErrorCode list_push_front (List* self, const void* elem) { 
+        if (!self) {
+                return LIST_NULL_LIST;
+        }
+        return self->vtbl->push_front(self, elem);
+}
+
+ListErrorCode list_push_back (List* self, const void* elem) {
+        if (!self) {
+                return LIST_NULL_LIST;
+        }
+        return self->vtbl->push_back(self, elem);
+}
+
+ListErrorCode list_remove (List* self, const size_t index) {
+        if (!self) {
+                return LIST_NULL_LIST;
+        }
+
+        return self->vtbl->remove(self, index);
+}
+
+R_ListElemResult list_get (const List* self, const size_t index) {
+        if (!self) {
+                return (R_ListElemResult){
+                        .code = LIST_NULL_LIST,
+                        .elem = NULL
+                };
+        }
+        return self->vtbl->get(self, index);
+}
+
+ListIndexResult list_index_of (const List* self, const void* target) {
+        if (!self) {
+                return (ListIndexResult){
+                        .code = LIST_NULL_LIST,
+                        .index = 0
+                };
+        }
+
+        return self->vtbl->index_of(self, target);
 }

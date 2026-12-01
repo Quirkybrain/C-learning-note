@@ -27,7 +27,7 @@ typedef struct ListCreateResult {
 
 /**
  * @brief 弹出元素的结果
- * @details 成功时元素所有权转移给调用方；使用后须调用 drop 并释放存储空间。
+ * @details 成功时元素所有权转移给调用方；使用后须先调用 drop（如有），再释放存储空间。
  * 失败时 elem 为 NULL。
  */
 typedef struct ListElemResult {

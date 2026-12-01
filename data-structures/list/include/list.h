@@ -15,9 +15,18 @@
 #include "list_result.h"
 
 typedef struct List List;
-typedef struct ListVtbl ListVtbl;
 typedef struct ListTypeOps ListTypeOps;
 typedef enum ListKind ListKind;
+
+/**
+ * @brief 可选择的 List 结构
+ */
+typedef enum ListKind {
+        SINGLY,         /**< 单链表 */
+        DOUBLY,         /**< 双向链表 */
+        CIRCULAR,       /**< 循环链表 */
+        CIRCULAR_DOUBLY /**< 循环双链表 */
+} ListKind;
 
 /**
  * @brief 对象类型提供的比较、复制和清理操作
@@ -33,59 +42,87 @@ typedef struct ListTypeOps {
 } ListTypeOps;
 
 /**
- * @brief List 操作接口
- *
- * push 复制传入元素，原元素仍由调用方管理。
- * pop 移除元素并转移其数据所有权，调用方使用后须调用 drop 并 free。
- * get 返回链表内部元素的只读借用指针，不能由调用方释放；元素被删除或
- * 链表被销毁后该指针失效。pop 移除该元素后，其数据由 pop 的调用方管理。
- * remove 和 destroy 清理并释放仍由链表持有的元素。
- * index_of 找到时返回 target 的 index。
- */
-typedef struct ListVtbl {
-        ListElemResult          (*pop_front)  (List* self); /**< 弹出首元素 */
-        ListElemResult          (*pop_back)   (List* self); /**< 弹出尾元素 */
-        ListErrorCode           (*destroy)    (List* self); /**< 销毁链表 */
-        ListErrorCode           (*push_front) (List* self, const void* elem); /**< 在表头插入元素 */
-        ListErrorCode           (*push_back)  (List* self, const void* elem); /**< 在表尾插入元素 */
-        ListErrorCode           (*remove)     (List* self, const size_t index); /**< 删除指定位置的元素 */
-        R_ListElemResult        (*get)        (const List* self, const size_t index); /**< 获取指定位置的元素 */
-        ListIndexResult         (*index_of)   (const List* self, const void* target); /**< 查找元素位置 */
-} ListVtbl;
-
-/**
- * @brief List 实现的公共部分
- */
-typedef struct List {
-        size_t             elem_size; /**< 单个元素的字节数 */
-        size_t             size;      /**< 当前元素个数 */
-        const ListVtbl*    vtbl;      /**< 链表操作接口 */
-        const ListTypeOps* ops;       /**< 元素类型操作表 */
-} List;
-
-/**
- * @brief 可选择的 List 结构
- */
-typedef enum ListKind {
-        SINGLY,         /**< 单链表 */
-        DOUBLY,         /**< 双向链表 */
-        CIRCULAR,       /**< 循环链表 */
-        CIRCULAR_DOUBLY /**< 循环双链表 */
-} ListKind;
-
-/**
  * @brief 按指定结构和元素类型创建 List
  * @param kind 链表结构
- * @param elem_size 单个元素的字节数
- * @param ops 元素类型操作表
+ * @param elem_size 单个元素的字节数，必须大于零
+ * @param ops 元素类型操作表，必须非空且 copy 和 equals 必须非空
  * @return 创建的链表和错误码的打包结果
  * 
- * @details 成功时调用方负责销毁链表；失败时 list 为 NULL。
+ * @details 操作表会被复制；成功时调用方负责销毁链表，失败时 list 为 NULL。
  */
 ListCreateResult create_list(
         ListKind kind,
         size_t elem_size,
         const ListTypeOps* ops
 );
+
+/**
+ * @brief 移除并返回首元素
+ * @param self 有效的链表指针
+ * @return 成功时返回 LIST_OK 和元素指针；空链表或空指针返回相应错误码及 NULL。
+ * @details 元素所有权转移给调用方；使用后应调用对应的 drop（如有），再释放元素存储空间。
+ */
+ListElemResult          list_pop_front  (List* self);
+
+/**
+ * @brief 移除并返回尾元素
+ * @param self 有效的链表指针
+ * @return 成功时返回 LIST_OK 和元素指针；空链表或空指针返回相应错误码及 NULL。
+ * @details 元素所有权转移给调用方；使用后应调用对应的 drop（如有），再释放元素存储空间。
+ */
+ListElemResult          list_pop_back   (List* self);
+
+/**
+ * @brief 清理链表持有的元素并销毁链表
+ * @param self 有效的链表指针
+ * @return 成功返回 LIST_OK；空指针返回 LIST_NULL_LIST。
+ * @details 成功后所有指向该链表的指针均失效；此函数不会将调用方的指针置为 NULL。
+ */
+ListErrorCode           list_destroy    (List* self);
+
+/**
+ * @brief 在表头插入元素的副本
+ * @param self 有效的链表指针
+ * @param elem 待复制的元素；原元素仍由调用方管理
+ * @return 成功返回 LIST_OK；参数无效、分配失败或复制失败时返回相应错误码。
+ * @details 插入失败时链表内容不变。
+ */
+ListErrorCode           list_push_front (List* self, const void* elem);
+
+/**
+ * @brief 在表尾插入元素的副本
+ * @param self 有效的链表指针
+ * @param elem 待复制的元素；原元素仍由调用方管理
+ * @return 成功返回 LIST_OK；参数无效、分配失败或复制失败时返回相应错误码。
+ * @details 插入失败时链表内容不变。
+ */
+ListErrorCode           list_push_back  (List* self, const void* elem);
+
+/**
+ * @brief 删除指定位置的元素并清理其资源
+ * @param self 有效的链表指针
+ * @param index 从零开始的元素索引
+ * @return 成功返回 LIST_OK；空指针或索引越界时返回相应错误码。
+ */
+ListErrorCode           list_remove     (List* self, const size_t index);
+
+/**
+ * @brief 读取指定位置的元素
+ * @param self 有效的链表指针
+ * @param index 从零开始的元素索引
+ * @return 成功时返回 LIST_OK 和元素指针；空指针或索引越界时返回相应错误码及 NULL。
+ * @details 返回只读借用指针，调用方不能释放；元素删除或链表销毁后失效。
+ * 若元素被弹出，其所有权转移给弹出操作的调用方。
+ */
+R_ListElemResult        list_get        (const List* self, const size_t index);
+
+/**
+ * @brief 查找首个与目标相等的元素
+ * @param self 有效的链表指针
+ * @param target 用于比较的目标元素
+ * @return 找到时返回 LIST_OK 和索引；未找到或参数为空时返回相应错误码。
+ * @details 仅当状态码为 LIST_OK 时结果中的索引有效。
+ */
+ListIndexResult         list_index_of   (const List* self, const void* target);
 
 #endif
