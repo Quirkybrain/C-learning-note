@@ -6,19 +6,20 @@
 
 | 文件 | 作用 |
 | --- | --- |
-| [include/list.h](include/list.h) | 通用链表、元素回调和操作表定义 |
+| [include/list.h](include/list.h) | 不透明链表类型、元素回调和公开操作 |
 | [include/list_error.h](include/list_error.h) | 操作状态码 |
 | [include/list_result.h](include/list_result.h) | 通用操作的结果类型 |
 | [include/list_type.h](include/list_type.h) | 生成带元素类型的包装接口 |
-| [include/slist.h](include/slist.h)、[src/slist.c](src/slist.c) | 单链表的节点、创建与操作 |
+| [src/slist.h](src/slist.h)、[src/slist.c](src/slist.c) | 单链表内部操作、节点与实现 |
+| [src/list_internal.h](src/list_internal.h) | 链表内部结构和操作表 |
 | [include/container_of.h](include/container_of.h) | 由成员指针获取外层结构体指针 |
-| [src/list.c](src/list.c) | 校验创建参数并选择链表实现 |
+| [src/list.c](src/list.c) | 校验创建参数、选择实现和分发公开操作 |
 | [test/](test/) | 创建、基本操作及资源管理测试 |
 | [Makefile](Makefile) | 编译并运行测试 |
 
 ## 接口与实现进度
 
-`List` 保存元素大小、元素数量、链表操作表 `ListVtbl` 和元素类型回调 `ListTypeOps`。单链表在 `SList` 中嵌入 `List`，额外保存头尾指针；通用接口通过 `list->vtbl` 分派到单链表实现。当前结构体字段是公开的，应由链表实现维护，调用方不要直接修改。
+`List` 是不透明类型，调用方通过 `List*` 和 `list_*` 公开函数操作链表。内部使用 `ListVtbl` 将操作分发到具体实现；单链表的节点和头尾指针由实现维护。也可通过 `LIST_TYPE` 生成带元素类型的包装接口。
 
 - `SINGLY`：支持创建、首尾插入、首尾弹出、按索引删除和读取、查找及销毁。
 - `DOUBLY`、`CIRCULAR`、`CIRCULAR_DOUBLY`：暂未实现；参数有效时创建返回 `LIST_UNSUPPORTED_TYPE` 和空链表指针。
@@ -26,7 +27,7 @@
 
 操作使用 `ListErrorCode` 表示状态：`LIST_OK` 表示成功，其他值表示相应错误。创建、弹出、读取和查找返回包含 `code` 和结果的结构体；只有 `code == LIST_OK` 时结果才有效。所有状态码见 [list_error.h](include/list_error.h)。
 
-`LIST_TYPE` 目前会在展开处定义名为 `T` 的类型别名。在同一作用域内为不同元素类型多次展开会发生类型冲突，也可能与已有的 `T` 冲突；使用时需注意这一限制。
+`LIST_TYPE` 使用后缀生成类型名，因此同一作用域可以使用不同后缀生成多种元素类型的接口，包括指针类型。每种接口的 `Suffix` 必须不同。
 
 ## 元素回调与所有权
 
@@ -40,7 +41,7 @@
 
 `pop_front` 和 `pop_back` 移除节点并返回元素数据；调用方使用完后，先调用相应的 `drop`（如需要），再 `free` 返回指针。`remove` 和 `destroy` 则由链表清理并释放它仍持有的元素。`index_of` 找到时返回 `LIST_OK` 和索引，未找到时返回 `LIST_NOT_FOUND`。
 
-包装句柄独占链表，不应通过结构体赋值复制；通过地址传递给包装函数。`destroy` 成功后会将该句柄的 `impl` 置为 `NULL`。
+包装句柄独占链表，不应通过结构体赋值复制；通过地址传递给包装函数。包装函数的 `destroy` 成功后会将该句柄的 `impl` 置为 `NULL`。直接使用通用接口时，`list_destroy` 不会清空调用方的指针，销毁后该指针不可再使用。
 
 ## 使用示例
 
@@ -109,4 +110,4 @@ make test
 make clean  # 删除生成的 build 目录
 ```
 
-也可在仓库根目录运行 `make -C data-structures/list test`。测试包括创建参数、空链表及索引边界、首尾操作、查找、复制失败和元素资源释放。
+也可在仓库根目录运行 `make -C data-structures/list test`。测试覆盖通用接口与类型包装、创建参数、空链表及索引边界、首尾操作、查找、复制失败、元素资源释放，以及同一作用域中的多种元素类型。

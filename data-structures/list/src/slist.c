@@ -9,7 +9,26 @@
 #include <stdlib.h>
 
 #include "slist.h"
+#include "list_internal.h"
 #include "container_of.h"
+
+/**
+ * @brief 节点保存元素数据及下一个节点的位置
+ */
+typedef struct SNode {
+        void*         data; /**< 元素数据 */
+        struct SNode* next; /**< 下一个节点 */
+} SNode;
+
+/**
+ * @brief 单链表在通用接口之外保存头尾节点
+ * @details 空链表的 head、tail 均为 NULL；非空时 tail->next 为 NULL。
+ */
+typedef struct SList {
+        List   base; /**< 通用链表接口 */
+        SNode* head; /**< 头节点 */
+        SNode* tail; /**< 尾节点 */
+} SList;
 
 /**
  * @brief 单链表操作接口实现
@@ -140,7 +159,7 @@ ListCreateResult slist_create(
  * @return 成功时返回 LIST_OK 和元素指针；空链表返回 LIST_EMPTY，空指针返回 LIST_NULL_LIST
  * @details 调用方使用后须调用 drop（如有）并释放元素存储空间。
  */
-ListElemResult slist_pop_front(List* self) {
+static ListElemResult slist_pop_front(List* self) {
         if (!self) {
                 return (ListElemResult){
                         .code = LIST_NULL_LIST,
@@ -187,7 +206,7 @@ ListElemResult slist_pop_front(List* self) {
  * @return 成功时返回 LIST_OK 和元素指针；空链表返回 LIST_EMPTY，空指针返回 LIST_NULL_LIST
  * @details 需要遍历查找尾节点的前驱；调用方须清理并释放返回的元素。
  */
-ListElemResult slist_pop_back(List* self) {
+static ListElemResult slist_pop_back(List* self) {
         if (!self) {
                 return (ListElemResult){
                         .code = LIST_NULL_LIST,
@@ -243,7 +262,7 @@ ListElemResult slist_pop_back(List* self) {
  * @return 成功返回 LIST_OK；参数为空、分配失败或复制失败时返回对应错误码
  * @details 插入失败时链表内容和元素数量不变。
  */
-ListErrorCode slist_push_front(List* self, const void* elem) {
+static ListErrorCode slist_push_front(List* self, const void* elem) {
         if (!self) {
                 return LIST_NULL_LIST;
         }
@@ -291,7 +310,7 @@ ListErrorCode slist_push_front(List* self, const void* elem) {
  * @return 成功返回 LIST_OK；参数为空、分配失败或复制失败时返回对应错误码
  * @details 插入失败时链表内容和元素数量不变。
  */
-ListErrorCode slist_push_back(List* self, const void* elem) {
+static ListErrorCode slist_push_back(List* self, const void* elem) {
         if (!self) {
                 return LIST_NULL_LIST;
         }
@@ -341,7 +360,7 @@ ListErrorCode slist_push_back(List* self, const void* elem) {
  * @param index 从零开始的元素索引
  * @return 成功返回 LIST_OK；空指针返回 LIST_NULL_LIST，索引越界返回 LIST_INDEX_OUT_OF_RANGE
  */
-ListErrorCode slist_remove(List* self, const size_t index) {
+static ListErrorCode slist_remove(List* self, const size_t index) {
         if (!self) {
                 return LIST_NULL_LIST;
         }
@@ -370,7 +389,7 @@ ListErrorCode slist_remove(List* self, const size_t index) {
  * @return 成功返回 LIST_OK；空指针返回 LIST_NULL_LIST
  * @details 销毁成功后 self 及其他指向该链表的指针均不可再使用。
  */
-ListErrorCode slist_destroy(List* self) {
+static ListErrorCode slist_destroy(List* self) {
         if (!self) {
                 return LIST_NULL_LIST;
         }
@@ -404,7 +423,7 @@ ListErrorCode slist_destroy(List* self) {
  * @details 调用方不能释放借用指针；元素被删除或链表被销毁后指针失效。
  * 若元素被弹出，所有权转移给弹出操作的调用方。
  */
-R_ListElemResult slist_get(const List* self, const size_t index) {
+static R_ListElemResult slist_get(const List* self, const size_t index) {
         if (!self) {
                 return (R_ListElemResult){
                         .code = LIST_NULL_LIST,
@@ -435,7 +454,7 @@ R_ListElemResult slist_get(const List* self, const size_t index) {
  * @return 找到时返回 LIST_OK 和索引；未找到返回 LIST_NOT_FOUND，参数为空返回对应错误码
  * @details 仅当状态码为 LIST_OK 时结果中的 index 有效。
  */
-ListIndexResult slist_index_of(const List* self, const void* target) {
+static ListIndexResult slist_index_of(const List* self, const void* target) {
         if (!self) {
                 return (ListIndexResult){
                         .code = LIST_NULL_LIST,

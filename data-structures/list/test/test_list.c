@@ -29,7 +29,6 @@ int main(void) {
         assert(List_Int_push_back(&list, &two) == LIST_OK);
         assert(List_Int_push_front(&list, &one) == LIST_OK);
         assert(List_Int_push_back(&list, &three) == LIST_OK);
-        assert(list.impl->size == 3);
         two = 20; /* push 插入的是副本。 */
         List_Int_R_ElemResult got = List_Int_get(&list, 1);
         assert(got.code == LIST_OK && *got.elem == 2);
@@ -46,7 +45,7 @@ int main(void) {
         popped = List_Int_pop_front(&list);
         assert(popped.code == LIST_OK && *popped.elem == 1);
         free(popped.elem);
-        assert(list.impl->size == 0);
+        assert(List_Int_get(&list, 0).code == LIST_INDEX_OUT_OF_RANGE);
         /* 清空后再次插入，验证头尾指针恢复。 */
         assert(List_Int_push_back(&list, &one) == LIST_OK);
         assert(List_Int_remove(&list, 0) == LIST_OK);
