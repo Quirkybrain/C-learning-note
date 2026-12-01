@@ -25,7 +25,13 @@ static const ListVtbl SLIST_VTBL = {
         .destroy    = slist_destroy
 };
 
-/** @brief 节点释放 */
+/**
+ * @brief 摘除并释放节点及其元素，更新头尾指针和元素数量
+ * @param self 节点所属的单链表
+ * @param prev 前驱节点；current 为首节点时为 NULL
+ * @param current 待删除的有效节点
+ * @param next current 的后继节点；current 为尾节点时为 NULL
+ */
 static inline void slist_node_free(
         SList* self,
         SNode* prev,
@@ -53,26 +59,59 @@ static inline void slist_node_free(
         self->base.size--;
 }
 
-/** @brief 创建并初始化单链表 */
-List* slist_create(
+/**
+ * @brief 创建并初始化单链表
+ * @param elem_size 元素的字节数，必须大于零
+ * @param ops 元素操作表；copy 和 equals 必须非空，drop 可以为空
+ * @return 成功时返回 LIST_OK 和链表指针；参数无效或分配失败时返回对应错误码及 NULL
+ * @details 操作表会被复制；成功创建的链表由调用方负责销毁。
+ */
+ListCreateResult slist_create(
         size_t elem_size,
         const ListTypeOps* ops
 ) {
-        if (
-                elem_size == 0 ||
-                !ops ||
-                !ops->copy ||
-                !ops->equals
-        ) return NULL;
+        /* 检查元素大小和必需的类型操作并返回相应错误码 */
+        if (elem_size <= 0) {
+                return (ListCreateResult){
+                        .code = LIST_INVALID_ELEM_SIZE,
+                        .list = NULL
+                };
+        }
+        if (!ops) {
+                return (ListCreateResult){
+                        .code = LIST_NULL_OPS,
+                        .list = NULL
+                };
+        }
+        if (!ops->copy) {
+                return (ListCreateResult){
+                        .code = LIST_NULL_COPY_OP,
+                        .list = NULL
+                };
+        }
+        if (!ops->equals) {
+                return (ListCreateResult){
+                        .code = LIST_NULL_EQUALS_OP,
+                        .list = NULL
+                };
+        }
 
         SList* slist = calloc(1, sizeof(SList));
-        if (!slist) return NULL;
+        if (!slist) {
+                return (ListCreateResult){
+                        .code = LIST_OBJECT_ALLOC_FAILED,
+                        .list = NULL
+                };
+        }
 
         /* 保存回调表副本，使传入的 ops 不必与链表同寿命。 */
         ListTypeOps* ops_copy = calloc(1, sizeof(ListTypeOps));
         if (!ops_copy) {
                 free(slist);
-                return NULL;
+                return (ListCreateResult){
+                        .code = LIST_OPS_ALLOC_FAILED,
+                        .list = NULL
+                };
         }
 
         *(ops_copy) = (ListTypeOps){
@@ -89,19 +128,37 @@ List* slist_create(
         slist->head = NULL;
         slist->tail = NULL;
 
-        return &slist->base;
+        return (ListCreateResult){
+                .code = LIST_OK,
+                .list = &slist->base
+        };
 }
 
-/** @brief 弹出首元素并返回其数据指针 */
-void* slist_pop_front(List* self) {
-        if (!self) return NULL;
+/**
+ * @brief 弹出首元素并转移其所有权
+ * @param self 由单链表创建的有效 List 指针
+ * @return 成功时返回 LIST_OK 和元素指针；空链表返回 LIST_EMPTY，空指针返回 LIST_NULL_LIST
+ * @details 调用方使用后须调用 drop（如有）并释放元素存储空间。
+ */
+ListElemResult slist_pop_front(List* self) {
+        if (!self) {
+                return (ListElemResult){
+                        .code = LIST_NULL_LIST,
+                        .elem = NULL
+                };
+        }
 
         SList* slist = container_of(self, SList, base);
 
         if (
                 !slist->head ||
                 !slist->tail
-        ) return NULL;
+        ) {
+                return (ListElemResult){
+                        .code = LIST_EMPTY,
+                        .elem = NULL
+                };
+        }
 
         SNode* first = slist->head;
         void* result = first->data;
@@ -118,19 +175,37 @@ void* slist_pop_front(List* self) {
 
         self->size--;
 
-        return result;
+        return (ListElemResult){
+                .code = LIST_OK,
+                .elem = result
+        };
 }
 
-/** @brief 弹出尾元素并返回其数据指针 */
-void* slist_pop_back(List* self) {
-        if (!self) return NULL;
+/**
+ * @brief 弹出尾元素并转移其所有权
+ * @param self 由单链表创建的有效 List 指针
+ * @return 成功时返回 LIST_OK 和元素指针；空链表返回 LIST_EMPTY，空指针返回 LIST_NULL_LIST
+ * @details 需要遍历查找尾节点的前驱；调用方须清理并释放返回的元素。
+ */
+ListElemResult slist_pop_back(List* self) {
+        if (!self) {
+                return (ListElemResult){
+                        .code = LIST_NULL_LIST,
+                        .elem = NULL
+                };
+        }
 
         SList* slist = container_of(self, SList, base);
 
         if (
                 !slist->head ||
                 !slist->tail
-        ) return NULL;
+        ) {
+                return (ListElemResult){
+                        .code = LIST_EMPTY,
+                        .elem = NULL
+                };
+        }
 
         SNode* last = slist->tail;
         void* result = last->data;
@@ -155,29 +230,45 @@ void* slist_pop_back(List* self) {
 
         self->size--;
 
-        return result;
+        return (ListElemResult){
+                .code = LIST_OK,
+                .elem = result
+        };
 }
 
-/** @brief 添加首元素 */
-int slist_push_front(List* self, const void* elem) {
-        if (!self || !elem) return 0;
+/**
+ * @brief 将元素副本插入表头
+ * @param self 由单链表创建的有效 List 指针
+ * @param elem 待复制的元素；原元素仍由调用方管理
+ * @return 成功返回 LIST_OK；参数为空、分配失败或复制失败时返回对应错误码
+ * @details 插入失败时链表内容和元素数量不变。
+ */
+ListErrorCode slist_push_front(List* self, const void* elem) {
+        if (!self) {
+                return LIST_NULL_LIST;
+        }
+        if (!elem) {
+                return LIST_NULL_ELEM;
+        }
 
         SList* slist = container_of(self, SList, base);
 
         SNode* new_node = calloc(1, sizeof(SNode));
-        if (!new_node) return 0;
+        if (!new_node) {
+                return LIST_NODE_ALLOC_FAILED;
+        }
 
         void* result_copy = malloc(self->elem_size);
         if (!result_copy) {
                 free(new_node);
-                return 0;
+                return LIST_ELEM_ALLOC_FAILED;
         }
 
         /* 复制失败时，copy 负责回收其已分配的内部资源。 */
         if (!self->ops->copy(result_copy, elem)) {
                 free(result_copy);
                 free(new_node);
-                return 0;
+                return LIST_ELEM_COPY_FAILED;
         }
 
         new_node->data = result_copy;
@@ -190,29 +281,42 @@ int slist_push_front(List* self, const void* elem) {
 
         self->size++;
 
-        return 1;
+        return LIST_OK;
 }
 
-/** @brief 添加尾元素 */
-int slist_push_back(List* self, const void* elem) {
-        if (!self || !elem) return 0;
+/**
+ * @brief 将元素副本插入表尾
+ * @param self 由单链表创建的有效 List 指针
+ * @param elem 待复制的元素；原元素仍由调用方管理
+ * @return 成功返回 LIST_OK；参数为空、分配失败或复制失败时返回对应错误码
+ * @details 插入失败时链表内容和元素数量不变。
+ */
+ListErrorCode slist_push_back(List* self, const void* elem) {
+        if (!self) {
+                return LIST_NULL_LIST;
+        }
+        if (!elem) {
+                return LIST_NULL_ELEM;
+        }
 
         SList* slist = container_of(self, SList, base);
 
         SNode* new_node = calloc(1, sizeof(SNode));
-        if (!new_node) return 0;
+        if (!new_node) {
+                return LIST_NODE_ALLOC_FAILED;
+        }
 
         void* result_copy = malloc(self->elem_size);
         if (!result_copy) {
                 free(new_node);
-                return 0;
+                return LIST_ELEM_ALLOC_FAILED;
         }
 
         /* 复制失败时，copy 负责回收其已分配的内部资源。 */
         if (!self->ops->copy(result_copy, elem)) {
                 free(result_copy);
                 free(new_node);
-                return 0;
+                return LIST_ELEM_COPY_FAILED;
         }
 
         new_node->data = result_copy;
@@ -228,12 +332,22 @@ int slist_push_back(List* self, const void* elem) {
 
         self->size++;
 
-        return 1;
+        return LIST_OK;
 }
 
-/** @brief 删除指定位置的节点及其元素 */
-int slist_remove(List* self, const size_t index) {
-        if (!self || index >= self->size) return 0;
+/**
+ * @brief 删除指定位置的节点并清理其元素
+ * @param self 由单链表创建的有效 List 指针
+ * @param index 从零开始的元素索引
+ * @return 成功返回 LIST_OK；空指针返回 LIST_NULL_LIST，索引越界返回 LIST_INDEX_OUT_OF_RANGE
+ */
+ListErrorCode slist_remove(List* self, const size_t index) {
+        if (!self) {
+                return LIST_NULL_LIST;
+        }
+        if (index >= self->size) {
+                return LIST_INDEX_OUT_OF_RANGE;
+        }
 
         SList* slist = container_of(self, SList, base);
 
@@ -247,12 +361,19 @@ int slist_remove(List* self, const size_t index) {
 
         slist_node_free(slist, prev, current, current->next);
 
-        return 1;
+        return LIST_OK;
 }
 
-/** @brief 清理全部节点并释放链表 */
-int slist_destroy(List* self) {
-        if (!self) return 0;
+/**
+ * @brief 清理全部元素和节点，并释放链表及其操作表副本
+ * @param self 由单链表创建的有效 List 指针
+ * @return 成功返回 LIST_OK；空指针返回 LIST_NULL_LIST
+ * @details 销毁成功后 self 及其他指向该链表的指针均不可再使用。
+ */
+ListErrorCode slist_destroy(List* self) {
+        if (!self) {
+                return LIST_NULL_LIST;
+        }
 
         SList* slist = container_of(self, SList, base);
 
@@ -272,23 +393,61 @@ int slist_destroy(List* self) {
         free((void*)slist->base.ops);
 
         free(slist);
-        return 1;
+        return LIST_OK;
 }
 
-/** @brief 返回指定元素的只读借用指针 */
-const void* slist_get(const List* self, const size_t index) {
-        if (!self || index >= self->size) return NULL;
+/**
+ * @brief 获取指定位置元素的只读借用指针
+ * @param self 由单链表创建的有效 List 指针
+ * @param index 从零开始的元素索引
+ * @return 成功时返回 LIST_OK 和元素指针；空指针或索引越界时返回对应错误码及 NULL
+ * @details 调用方不能释放借用指针；元素被删除或链表被销毁后指针失效。
+ * 若元素被弹出，所有权转移给弹出操作的调用方。
+ */
+R_ListElemResult slist_get(const List* self, const size_t index) {
+        if (!self) {
+                return (R_ListElemResult){
+                        .code = LIST_NULL_LIST,
+                        .elem = NULL
+                };
+        }
+        if (index >= self->size) {
+                return (R_ListElemResult){
+                        .code = LIST_INDEX_OUT_OF_RANGE,
+                        .elem = NULL
+                };
+        }
 
         SNode* result = container_of(self, SList, base)->head;
 
         for (size_t i = 0; i < index; i++, result = result->next);
 
-        return (const void*)result->data;
+        return (R_ListElemResult){
+                .code = LIST_OK,
+                .elem = (const void*)result->data
+        };
 }
 
-/** @brief 查找首个相等元素并输出索引 */
-int slist_index_of(const List* self, size_t* index, const void* target) {
-        if (!self || !index || !target) return 0;
+/**
+ * @brief 查找首个与目标相等的元素
+ * @param self 由单链表创建的有效 List 指针
+ * @param target 用于比较的目标元素
+ * @return 找到时返回 LIST_OK 和索引；未找到返回 LIST_NOT_FOUND，参数为空返回对应错误码
+ * @details 仅当状态码为 LIST_OK 时结果中的 index 有效。
+ */
+ListIndexResult slist_index_of(const List* self, const void* target) {
+        if (!self) {
+                return (ListIndexResult){
+                        .code = LIST_NULL_LIST,
+                        .index = 0
+                };
+        }
+        if (!target) {
+                return (ListIndexResult){
+                        .code = LIST_NULL_TARGET,
+                        .index = 0
+                };
+        }
 
         SNode* result = container_of(self, SList, base)->head;
 
@@ -296,10 +455,15 @@ int slist_index_of(const List* self, size_t* index, const void* target) {
 
         for (size_t i = 0; i < elem_nums; i++, result = result->next) {
                 if (self->ops->equals(target, result->data)) {
-                        *index = i;
-                        return 1;
+                        return (ListIndexResult){
+                                .code = LIST_OK,
+                                .index = i
+                        };
                 }
         }
 
-        return 0;
+        return (ListIndexResult){
+                .code = LIST_NOT_FOUND,
+                .index = 0
+        };
 }

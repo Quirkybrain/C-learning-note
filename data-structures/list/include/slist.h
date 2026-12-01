@@ -30,29 +30,29 @@ typedef struct SList {
         SNode* tail; /**< 尾节点 */
 } SList;
 
-/** @brief 弹出首元素，数据所有权转移给调用方；空链表返回 NULL */
-void*       slist_pop_front  (List* self);
-/** @brief 弹出尾元素，数据所有权转移给调用方；需遍历前驱节点 */
-void*       slist_pop_back   (List* self);
+/** @brief 弹出首元素，数据所有权转移给调用方 */
+ListElemResult          slist_pop_front  (List* self);
+/** @brief 弹出尾元素，数据所有权转移给调用方 */
+ListElemResult          slist_pop_back   (List* self);
 /** @brief 销毁单链表 */
-int         slist_destroy    (List* self);
+ListErrorCode           slist_destroy    (List* self);
 /** @brief 在单链表表头插入元素 */
-int         slist_push_front (List* self, const void* elem);
+ListErrorCode           slist_push_front (List* self, const void* elem);
 /** @brief 在单链表表尾插入元素 */
-int         slist_push_back  (List* self, const void* elem);
+ListErrorCode           slist_push_back  (List* self, const void* elem);
 /** @brief 删除指定位置的元素 */
-int         slist_remove     (List* self, const size_t index);
-/** @brief 获取指定位置元素的只读借用指针，越界时返回 NULL */
-const void* slist_get        (const List* self, const size_t index);
-/** @brief 查找首个相等元素，成功返回 1 并写入 index，否则返回 0 */
-int         slist_index_of   (const List* self, size_t* index, const void* target);
+ListErrorCode           slist_remove     (List* self, const size_t index);
+/** @brief 获取指定位置元素的只读借用指针 */
+R_ListElemResult        slist_get        (const List* self, const size_t index);
+/** @brief 查找首个相等元素 */
+ListIndexResult         slist_index_of   (const List* self, const void* target);
 
 /**
  * @brief 创建单链表
  * @param elem_size 单个元素的字节数
  * @param ops 元素类型操作表
- * @return 创建的链表，失败时返回 NULL
+ * @return 创建的链表和错误码的打包结果
  */
-List* slist_create(size_t elem_size, const ListTypeOps* ops);
+ListCreateResult slist_create(size_t elem_size, const ListTypeOps* ops);
 
 #endif
