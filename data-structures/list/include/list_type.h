@@ -25,137 +25,168 @@
  * @param CopyFn 元素复制函数
  * @param DropFn 元素清理函数
  */
-#define LIST_TYPE(T, Suffix, EqualsFn, CopyFn, DropFn) \
-\
-typedef struct {\
-        List* impl;\
-} List_##Suffix;\
-\
-static const ListTypeOps ListTypeOps_##Suffix = {\
-        .equals = (EqualsFn),\
-        .copy   = (CopyFn),\
-        .drop   = (DropFn)\
-};\
-\
-static inline List_##Suffix List_##Suffix##_new(\
-        ListKind kind\
-) {\
-        List_##Suffix result = {\
-                .impl = create_list(\
-                        kind,\
-                        sizeof(T),\
-                        &ListTypeOps_##Suffix\
-                )\
-        };\
-        return result;\
-}\
-\
-static inline int List_##Suffix##_push_front(\
-        List_##Suffix* self,\
-        const T* elem\
-) {\
-        return (\
-                self &&\
-                self->impl &&\
-                self->impl->vtbl &&\
-                self->impl->vtbl->push_front &&\
-                self->impl->vtbl->push_front(self->impl, elem)\
-        );\
-}\
-\
-static inline int List_##Suffix##_push_back(\
-        List_##Suffix* self,\
-        const T* elem\
-) {\
-        return (\
-                self &&\
-                self->impl &&\
-                self->impl->vtbl &&\
-                self->impl->vtbl->push_back &&\
-                self->impl->vtbl->push_back(self->impl, elem)\
-        );\
-}\
-\
-static inline T* List_##Suffix##_pop_front(\
-        List_##Suffix* self\
-) {\
-        if (\
-                self &&\
-                self->impl &&\
-                self->impl->vtbl &&\
-                self->impl->vtbl->pop_front\
-        ) return (T*)self->impl->vtbl->pop_front(self->impl);\
-\
-        return NULL;\
-}\
-\
-static inline T* List_##Suffix##_pop_back(\
-        List_##Suffix* self\
-) {\
-        if (\
-                self &&\
-                self->impl &&\
-                self->impl->vtbl &&\
-                self->impl->vtbl->pop_back\
-        ) return (T*)self->impl->vtbl->pop_back(self->impl);\
-\
-        return NULL;\
-}\
-\
-static inline int List_##Suffix##_remove(\
-        List_##Suffix* self,\
-        const size_t index\
-) {\
-        return (\
-                self &&\
-                self->impl &&\
-                self->impl->vtbl &&\
-                self->impl->vtbl->remove &&\
-                self->impl->vtbl->remove(self->impl, index)\
-        );\
-}\
-\
-static inline int List_##Suffix##_destroy(\
-        List_##Suffix* self\
-) {\
-        if (\
-                !self ||\
-                !self->impl ||\
-                !self->impl->vtbl ||\
-                !self->impl->vtbl->destroy\
-        ) return 0;\
-\
-        int ok = self->impl->vtbl->destroy(self->impl);\
-        if (ok) self->impl = NULL;\
-        return ok;\
-}\
-\
-static inline const T* List_##Suffix##_get(\
-        const List_##Suffix* self,\
-        const size_t index\
-) {\
-        if (\
-                self &&\
-                self->impl &&\
-                self->impl->vtbl &&\
-                self->impl->vtbl->get\
-        ) return (const T*)self->impl->vtbl->get(self->impl, index);\
-\
-        return NULL;\
-}\
-\
-static inline int List_##Suffix##_index_of(\
-        const List_##Suffix* self,\
-        size_t* index,\
-        const T* target\
-) {\
-        if (\
-                self &&\
-                self->impl &&\
-                self->impl->vtbl &&\
-                self->impl->vtbl->index_of\
-        ) return self->impl->vtbl->index_of(self->impl, index, target);\
-        return 0;\
-}\
+#define LIST_TYPE(Type, Suffix, EqualsFn, CopyFn, DropFn)                               \
+                                                                                        \
+typedef Type T;                                                                         \
+                                                                                        \
+typedef struct {                                                                        \
+        List* impl;                                                                     \
+} List_##Suffix;                                                                        \
+                                                                                        \
+typedef struct {                                                                        \
+        ListErrorCode code;                                                             \
+        List_##Suffix list;                                                             \
+} List_##Suffix##CreateResult;                                                          \
+                                                                                        \
+typedef struct {                                                                        \
+        ListErrorCode code;                                                             \
+        T* elem;                                                                        \
+} List_##Suffix##ElemResult;                                                            \
+                                                                                        \
+typedef struct {                                                                        \
+        ListErrorCode code;                                                             \
+        const T* elem;                                                                  \
+} List_##Suffix##_R_ElemResult;                                                         \
+                                                                                        \
+typedef struct {                                                                        \
+        ListErrorCode code;                                                             \
+        size_t index;                                                                   \
+} List_##Suffix##IndexResult;                                                           \
+                                                                                        \
+static const ListTypeOps ListTypeOps_##Suffix = {                                       \
+        .equals = (EqualsFn),                                                           \
+        .copy   = (CopyFn),                                                             \
+        .drop   = (DropFn)                                                              \
+};                                                                                      \
+                                                                                        \
+static inline List_##Suffix##CreateResult List_##Suffix##_new(                          \
+        ListKind kind                                                                   \
+) {                                                                                     \
+        ListCreateResult result = create_list(                                          \
+                kind,                                                                   \
+                sizeof(T),                                                              \
+                &ListTypeOps_##Suffix                                                   \
+                );                                                                      \
+                                                                                        \
+        return (List_##Suffix##CreateResult){                                           \
+                .code = result.code,                                                    \
+                .list.impl = result.list                                                \
+        };                                                                              \
+}                                                                                       \
+                                                                                        \
+static inline ListErrorCode List_##Suffix##_push_front(                                 \
+        List_##Suffix* self,                                                            \
+        const T* elem                                                                   \
+) {                                                                                     \
+        if (!self || !self->impl) {                                                     \
+                return LIST_NULL_LIST;                                                  \
+        }                                                                               \
+        return self->impl->vtbl->push_front(self->impl, elem);                          \
+}                                                                                       \
+                                                                                        \
+static inline ListErrorCode List_##Suffix##_push_back(                                  \
+        List_##Suffix* self,                                                            \
+        const T* elem                                                                   \
+) {                                                                                     \
+        if (!self || !self->impl) {                                                     \
+                return LIST_NULL_LIST;                                                  \
+        }                                                                               \
+        return self->impl->vtbl->push_back(self->impl, elem);                           \
+}                                                                                       \
+                                                                                        \
+static inline List_##Suffix##ElemResult List_##Suffix##_pop_front(                      \
+        List_##Suffix* self                                                             \
+) {                                                                                     \
+        if (!self || !self->impl) {                                                     \
+                return (List_##Suffix##ElemResult){                                     \
+                        .code = LIST_NULL_LIST,                                         \
+                        .elem = NULL                                                    \
+                };                                                                      \
+        }                                                                               \
+                                                                                        \
+        ListElemResult result = self->impl->vtbl->pop_front(self->impl);                \
+                                                                                        \
+        return (List_##Suffix##ElemResult) {                                            \
+                .code = result.code,                                                    \
+                .elem = result.elem                                                     \
+        };                                                                              \
+}                                                                                       \
+                                                                                        \
+static inline List_##Suffix##ElemResult List_##Suffix##_pop_back(                       \
+        List_##Suffix* self                                                             \
+) {                                                                                     \
+        if (!self || !self->impl) {                                                     \
+                return (List_##Suffix##ElemResult){                                     \
+                        .code = LIST_NULL_LIST,                                         \
+                        .elem = NULL                                                    \
+                };                                                                      \
+        }                                                                               \
+                                                                                        \
+        ListElemResult result = self->impl->vtbl->pop_back(self->impl);                 \
+        return (List_##Suffix##ElemResult) {                                            \
+                .code = result.code,                                                    \
+                .elem = result.elem                                                     \
+        };                                                                              \
+}                                                                                       \
+                                                                                        \
+static inline ListErrorCode List_##Suffix##_remove(                                     \
+        List_##Suffix* self,                                                            \
+        const size_t index                                                              \
+) {                                                                                     \
+        if (!self || !self->impl) {                                                     \
+                return LIST_NULL_LIST;                                                  \
+        }                                                                               \
+                                                                                        \
+        return self->impl->vtbl->remove(self->impl, index);                             \
+}                                                                                       \
+                                                                                        \
+static inline ListErrorCode List_##Suffix##_destroy(                                    \
+        List_##Suffix* self                                                             \
+) {                                                                                     \
+        if (!self || !self->impl) {                                                     \
+                return LIST_NULL_LIST;                                                  \
+        }                                                                               \
+                                                                                        \
+        ListErrorCode code = self->impl->vtbl->destroy(self->impl);                     \
+        if (code == LIST_OK) {                                                          \
+                self->impl = NULL;                                                      \
+        }                                                                               \
+        return code;                                                                    \
+}                                                                                       \
+                                                                                        \
+static inline List_##Suffix##_R_ElemResult List_##Suffix##_get(                         \
+        const List_##Suffix* self,                                                      \
+        const size_t index                                                              \
+) {                                                                                     \
+        if (!self || !self->impl) {                                                     \
+                return (List_##Suffix##_R_ElemResult){                                  \
+                        .code = LIST_NULL_LIST,                                         \
+                        .elem = NULL                                                    \
+                };                                                                      \
+        }                                                                               \
+        R_ListElemResult result = self->impl->vtbl->get(self->impl, index);             \
+        return (List_##Suffix##_R_ElemResult) {                                         \
+                .code = result.code,                                                    \
+                .elem = (const T*)result.elem                                           \
+        };                                                                              \
+}                                                                                       \
+                                                                                        \
+static inline List_##Suffix##IndexResult List_##Suffix##_index_of(                      \
+        const List_##Suffix* self,                                                      \
+        const T* target                                                                 \
+) {                                                                                     \
+        if (!self || !self->impl) {                                                     \
+                return (List_##Suffix##IndexResult){                                    \
+                        .code = LIST_NULL_LIST,                                         \
+                        .index = 0                                                      \
+                };                                                                      \
+        }                                                                               \
+                                                                                        \
+        ListIndexResult result = self->impl->vtbl->index_of(self->impl, target);        \
+        return (List_##Suffix##IndexResult){                                            \
+                .code = result.code,                                                    \
+                .index = result.index                                                   \
+        };                                                                              \
+}                                                                                       \
 
 #endif
